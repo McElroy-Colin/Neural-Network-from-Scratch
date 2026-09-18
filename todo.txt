@@ -1,0 +1,3 @@
+ - train algorithm
+    - make a batch forward pass function
+    - make a dataset split function

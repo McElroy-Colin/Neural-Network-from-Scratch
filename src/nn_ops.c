@@ -1,0 +1,228 @@
+// Code file for neural network operations.
+
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "error_handling.h"
+#include "memory_utils.h"
+#include "nn_obj.h"
+#include "nn_ops.h"
+#include "vectormath.h"
+
+
+// Value representing the maximum percentage of an epoch that a batch can be during network training.
+//     e.g. if `batch_size > 0.12*vector_count` would accept a batch being a size of up to 12% of the training dataset.
+const float train_batch_ratio = 0.12;
+
+
+float activation_dispatch(float x, LayerActivation activation) {
+    switch (activation) {
+        case RELU:
+            return x > 0.0 ? x : 0.0;
+        case SIGMOID:
+            return 1.0 / (1.0 + exp(-x));    
+        default:
+            throw_warning(__FILE__, __LINE__, "unrecognized activation value %d, skipping activation\n", activation);
+            return x;
+    }
+}
+
+
+Error feed_forward(const NeuralNet *net, float *buffer1, float *buffer2) {
+    if (!net) {
+        return init_error(INVALID_ARG, __FILE__, __LINE__, "uninitialized neural network pointer");
+    } else if (!buffer1) {
+        return init_error(INVALID_ARG, __FILE__, __LINE__, "uninitialized first buffer");
+    } else if (!buffer2) {
+        return init_error(INVALID_ARG, __FILE__, __LINE__, "uninitialized second buffer");
+    }
+
+    // During each iteration, buffer1 holds the previous layer's output (the input vector to start).
+
+    for (uint32_t l = 0; l < net->num_layers; l++) {
+        Layer *layer = &(net->layers[l]);
+        LayerActivation activation_func = layer->activation;
+
+        // TODO: catch the Wx + b with a try-catch using signal, setjmp with SIGSEGV.
+
+        // Wx + b operation.
+        matvec_mult(layer->weights, buffer1, layer->output_size, layer->input_size, buffer2);
+        vec_add(buffer2, layer->biases, layer->output_size);
+
+        // Activation function on each element.
+        for (uint32_t i = 0; i < layer->output_size; i++) {
+            buffer1[i] = activation_dispatch(buffer2[i], activation_func); // TODO: Double check this
+        }
+    }
+
+    return ERR_OK;
+}
+
+/*
+Shuffle the given index array in-place and split it into training and testing views.
+`train_indices` will point to the start of `all_indices`, covering indices `[0, split)`.
+`test_indices` will point into `all_indices` at offset `split`, covering indices `[split, num_vecs)`.
+So, the caller should only free `all_indices`.
+
+This function assumes `0 <= split <= num_vecs` and that `all_indices` has length `num_vecs`.
+
+Parameters:
+    `num_vecs`: Number of indices in `all_indices`.
+    `split`: Index at which to divide the shuffled array; the first `split` elements become indices for
+             the training set, the remaining `num_vecs - split` become indices for the testing set.
+    `all_indices`: Preallocated array of `num_vecs` indices, shuffled in-place by this function.
+    `train_indices`: Output pointer, will be set to the start of `all_indices` (training view).
+    `test_indices`: Output pointer, will be set to `all_indices + split` (testing view).
+*/
+static void _split_dataset(
+    int num_vecs,
+    int split, 
+    int *all_indices,
+    int **train_indices, 
+    int **test_indices
+) { 
+    // Shuffle the index array in-place using the Fisher-Yates shuffle.
+    // Note, this shuffle works on successive calls to the same array.
+    for (int i = num_vecs - 1; i > 0; i--) {
+        int j = rand() % (i + 1);
+        int tmp = all_indices[i];
+        all_indices[i] = all_indices[j];
+        all_indices[j] = tmp;
+    }
+
+    // Assign pointers to the relevent cutoffs of the index array.
+    *train_indices = all_indices;
+    *test_indices = all_indices + split;
+
+    return;
+}
+
+
+// TODO: train algorithm...
+Error train(
+    NeuralNet *net, 
+    const float *X,
+    const float *Y,
+    int num_vecs,
+    VecLoss loss,
+    float train_test_ratio,
+    int batch_size,
+    int num_epochs
+) {
+    if (!net) {
+        return init_error(INVALID_ARG, __FILE__, __LINE__, "uninitialized neural network pointer");
+    } else if (!X) {
+        return init_error(INVALID_ARG, __FILE__, __LINE__, "uninitialized dataset input pointer");
+    } else if (!Y) {
+        return init_error(INVALID_ARG, __FILE__, __LINE__, "uninitialized dataset output pointer");
+    } else if (num_vecs < 1) {
+        return init_error(INVALID_ARG, __FILE__, __LINE__, "must have at least 1 vector in the dataset, given %d", num_vecs);
+    } else if ((train_test_ratio <= 0.0) || (train_test_ratio >= 1.0)) {
+        return init_error(INVALID_ARG, __FILE__, __LINE__, "training data top testing data ratio must be in (0,1), given %f", train_test_ratio);
+    } else if (batch_size < 1) {
+        return init_error(INVALID_ARG, __FILE__, __LINE__, "must have at least 1 vector per batch, given %d", batch_size);
+    } else if (num_epochs < 1) {
+        return init_error(INVALID_ARG, __FILE__, __LINE__, "must have at least 1 epoch, given %d", num_epochs);
+    }
+    
+    // Compute the number of training and test vectors out of the given dataset.
+    int num_train_vecs = train_test_ratio*num_vecs;
+    int num_test_vecs = num_vecs - num_train_vecs;
+
+    // Throw a warning for large batch sizes comapred to the training dataset size.
+    if (batch_size > (int)(train_batch_ratio*num_train_vecs)) {
+        throw_warning(__FILE__, __LINE__, "training batch size is large, should be less than %d but given %d", (int)(train_batch_ratio*num_train_vecs), batch_size);
+    }
+
+    /*
+    Steps:
+        separate bnatches of input and output vectors
+        forward pass for each Xtrain vector, store in an allocated array
+            - ideally another feed forward that caches values for back prop
+        compute loss between the output array and Ytrain
+        backprop algorithm, use modified activation dispatch for gradients.
+
+        test the network after training using Xtest and Ytest
+    */
+
+    // Ceiling division to get the number of batches.
+    int num_batches = (num_train_vecs + batch_size - 1) / batch_size;
+
+
+    // Create an index array to allow random train/test splits between epochs.
+    int *dataset_indices = malloc(sizeof(int)*num_vecs);
+    if (!(*dataset_indices)) {
+        return init_error(ERR_ALLOC, __FILE__, __LINE__, "failed to allocate %d integers", num_vecs);
+    }
+    for (int i = 0; i < num_vecs; i++) { dataset_indices[i] = i; }
+
+    // Allocate a buffer to hold a batch input to each layer.
+    float *buffer1 = malloc(batch_size*sizeof(float)*net->max_layer_size);
+    if (!buffer1) {
+        return init_error(ERR_ALLOC, __FILE__, __LINE__, "failed to allocate %d floats", ((batch_size - 1)*net->output_size + net->max_layer_size));
+    }
+
+    // Allocate the second buffer to hold batch output for each layer.
+    float *buffer2 = malloc(batch_size*sizeof(float)*net->max_layer_size);
+    if (!buffer2) {
+        free(buffer1);
+        return init_error(ERR_ALLOC, __FILE__, __LINE__, "failed to allocate %d floats", net->max_layer_size);
+    }
+
+    // Each epoch is one pass through all of the dataset.
+    for (int e = 0; e < num_epochs; e++) {
+        int *train_indices, *test_indices;
+        // Redistribute test/train portions of the dataset using index arrays.
+        _split_dataset(num_vecs, num_train_vecs, dataset_indices, &train_indices, &test_indices);
+
+        /*
+        Now, `X` and `Y` can be accessed using `X[train_indices[i]]` and `Y[train_indices[i]]` and same for `test_indices`.
+        This allows a unique split of the dataset for training and testing according to the given `train_test_ratio`.
+        Note, only `dataset_indices` needs to be freed.
+        */
+
+        // Loop through batches.
+        for (int b = 0; b < num_batches; b++) {
+            int batch_offset = b*batch_size;
+
+            // Copy a batch of inputs into the first buffer.
+            for (int i = 0; i < batch_size; i++) {
+                // Use `train_indices` to access a random distribution of vectors in `X`.
+                memcpy(buffer1 + i*net->input_size, X + train_indices[batch_offset + i]*net->input_size, sizeof(float)*net->input_size);
+            }
+
+            // Perform the forward pass, caching specific values for back propogation.
+            for (uint32_t l = 0; l < net->num_layers; l++) {
+                Layer *layer = &(net->layers[l]);
+
+                // Do X*W^T + b, where X is the previous layer's batch output.
+                matrix_mult_transp(buffer1, layer->weights, batch_size, layer->input_size, layer->output_size, buffer2);
+                matvec_add(buffer2, layer->biases, batch_size, layer->output_size);
+
+                // Perform the layer's activation on the full batch.
+                for (int i = 0; i < batch_size*layer->output_size; i++) {
+                    buffer1[i] = activation_dispatch(buffer2[i], layer->activation);
+                }
+            }
+
+            // Now, `buffer1` has the batch forward pass output.
+
+            // Compute the mean batch loss.
+            float batch_loss = 0.0;
+            for (int i = 0; i < batch_size; i++) {
+                // Access the same random indices for `Y` as were used for `X`.
+                batch_loss += loss(Y + train_indices[batch_offset + i]*net->output_size, buffer1 + i*net->output_size);
+            }
+            batch_loss /= batch_size;
+
+            // NEXT: Backprop
+        }
+    }
+
+    
+    free_ptrs(dataset_indices, buffer1, buffer2, NULL);
+    return ERR_OK;
+}
