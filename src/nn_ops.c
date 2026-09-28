@@ -162,13 +162,14 @@ Error train(
     // Allocate a buffer to hold a batch input to each layer.
     float *buffer1 = malloc(batch_size*sizeof(float)*net->max_layer_size);
     if (!buffer1) {
+        free(dataset_indices);
         return init_error(ERR_ALLOC, __FILE__, __LINE__, "failed to allocate %d floats", ((batch_size - 1)*net->output_size + net->max_layer_size));
     }
 
     // Allocate the second buffer to hold batch output for each layer.
     float *buffer2 = malloc(batch_size*sizeof(float)*net->max_layer_size);
     if (!buffer2) {
-        free(buffer1);
+        free_ptrs(dataset_indices, buffer1, NULL);
         return init_error(ERR_ALLOC, __FILE__, __LINE__, "failed to allocate %d floats", net->max_layer_size);
     }
 
@@ -179,24 +180,36 @@ Error train(
         _split_dataset(num_vecs, num_train_vecs, dataset_indices, &train_indices, &test_indices);
 
         /*
-        Now, `X` and `Y` can be accessed using `X[train_indices[i]]` and `Y[train_indices[i]]` and same for `test_indices`.
+        Now, `X` and `Y` can be accessed using the `train_indices` an `test_indices` index vectors.        
+        So, accessing  a training input-output pair looks like 
+        
+                `X[train_indices[i]]` and `Y[train_indices[i]]`   for `i < num_train_vecs` 
+        
+        and the same for `test_indices` with `num_test_vecs`.
         This allows a unique split of the dataset for training and testing according to the given `train_test_ratio`.
-        Note, only `dataset_indices` needs to be freed.
+        Note, only `dataset_indices` needs to be freed, not `train_indices` or `test_indices`.
         */
 
         // Loop through batches.
-        for (int b = 0; b < num_batches; b++) {
+        for (int b = 0; b < num_batches; b++) { // Note, the final batch is usually smaller than `batch_size`.
             int batch_offset = b*batch_size;
 
             // Copy a batch of inputs into the first buffer.
             for (int i = 0; i < batch_size; i++) {
-                // Use `train_indices` to access a random distribution of vectors in `X`.
+                /*
+                Use `train_indices` to access a random distribution of vectors in `X`.
+                When accessing random vectors from `X`, use `train_indices[batch_offset + i]`. This gives
+                the vector index for the i'th training vector in `X` of the current batch. Multiply this index
+                by `input_size` to skip the previous flattened input vectors in `X`.
+                */
                 memcpy(buffer1 + i*net->input_size, X + train_indices[batch_offset + i]*net->input_size, sizeof(float)*net->input_size);
             }
 
             // Perform the forward pass, caching specific values for back propogation.
             for (uint32_t l = 0; l < net->num_layers; l++) {
                 Layer *layer = &(net->layers[l]);
+
+                // TODO: cache values for back prop
 
                 // Do X*W^T + b, where X is the previous layer's batch output.
                 matrix_mult_transp(buffer1, layer->weights, batch_size, layer->input_size, layer->output_size, buffer2);
@@ -219,6 +232,7 @@ Error train(
             batch_loss /= batch_size;
 
             // NEXT: Backprop
+            
         }
     }
 
