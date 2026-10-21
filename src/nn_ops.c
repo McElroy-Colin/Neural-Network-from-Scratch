@@ -183,7 +183,7 @@ Error train(
         Now, `X` and `Y` can be accessed using the `train_indices` an `test_indices` index vectors.        
         So, accessing  a training input-output pair looks like 
         
-                `X[train_indices[i]]` and `Y[train_indices[i]]`   for `i < num_train_vecs` 
+                `X[train_indices[i]*net->input_size]` and `Y[train_indices[i]*net->output_size]`   for `i < num_train_vecs` 
         
         and the same for `test_indices` with `num_test_vecs`.
         This allows a unique split of the dataset for training and testing according to the given `train_test_ratio`.
@@ -205,15 +205,15 @@ Error train(
                 memcpy(buffer1 + i*net->input_size, X + train_indices[batch_offset + i]*net->input_size, sizeof(float)*net->input_size);
             }
 
-            // Perform the forward pass, caching specific values for back propogation.
+            // Perform the batch forward pass, caching specific values for back propogation.
             for (uint32_t l = 0; l < net->num_layers; l++) {
                 Layer *layer = &(net->layers[l]);
 
                 // TODO: cache values for back prop
 
                 // Do X*W^T + b, where X is the previous layer's batch output.
-                matrix_mult_transp(buffer1, layer->weights, batch_size, layer->input_size, layer->output_size, buffer2);
-                matvec_add(buffer2, layer->biases, batch_size, layer->output_size);
+                matrix_mult_transp(buffer1, layer->weights, batch_size, layer->input_size, layer->output_size, buffer2); // X*W^T
+                matvec_add(buffer2, layer->biases, batch_size, layer->output_size); // + b
 
                 // Perform the layer's activation on the full batch.
                 for (int i = 0; i < batch_size*layer->output_size; i++) {
