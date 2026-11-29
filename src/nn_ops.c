@@ -21,12 +21,28 @@ const float train_batch_ratio = 0.12;
 float activation_dispatch(float x, LayerActivation activation) {
     switch (activation) {
         case RELU:
-            return x > 0.0 ? x : 0.0;
+            return x > 0.0f ? x : 0.0f;
         case SIGMOID:
-            return 1.0 / (1.0 + exp(-x));    
+            return 1.0f / (1.0f + exp(-x));    
         default:
             throw_warning(__FILE__, __LINE__, "unrecognized activation value %d, skipping activation\n", activation);
             return x;
+    }
+}
+
+
+float activation_deriv(float x, LayerActivation activation) {
+    switch (activation) {
+        case RELU:
+            return x > 0.0f ? 1.0f : 0.0f;
+        case SIGMOID: {
+            // Note that s'(x) = s(x)(1-x(x)) for s = sigmoid
+            float sig = 1.0f / (1.0f + exp(-x));
+            return sig * (1.0f - sig);
+        }
+        default:
+            throw_warning(__FILE__, __LINE__, "unrecognized activation value %d, skipping derivative\n", activation);
+            return 1.0f;
     }
 }
 
@@ -107,7 +123,7 @@ Error train(
     const float *X,
     const float *Y,
     int num_vecs,
-    VecLoss loss,
+    LossGradPair loss_pair,
     float train_test_ratio,
     int batch_size,
     int num_epochs
@@ -180,7 +196,7 @@ Error train(
         _split_dataset(num_vecs, num_train_vecs, dataset_indices, &train_indices, &test_indices);
 
         /*
-        Now, `X` and `Y` can be accessed using the `train_indices` an `test_indices` index vectors.        
+        Now, `X` and `Y` can be accessed using the `train_indices` and `test_indices` index vectors.        
         So, accessing  a training input-output pair looks like 
         
                 `X[train_indices[i]*net->input_size]` and `Y[train_indices[i]*net->output_size]`   for `i < num_train_vecs` 
@@ -223,16 +239,22 @@ Error train(
 
             // Now, `buffer1` has the batch forward pass output.
 
-            // Compute the mean batch loss.
-            float batch_loss = 0.0;
+            // Compute loss gradient vectors for the entire batch.
+            float scale = 1.0f / batch_size;
             for (int i = 0; i < batch_size; i++) {
                 // Access the same random indices for `Y` as were used for `X`.
-                batch_loss += loss(Y + train_indices[batch_offset + i]*net->output_size, buffer1 + i*net->output_size);
-            }
-            batch_loss /= batch_size;
+                loss_pair.gradient(
+                    buffer1 + i*net->output_size, 
+                    Y + train_indices[batch_offset + i]*net->output_size,
+                    buffer2 + i*net->output_size,
+                    net->output_size);
 
-            // NEXT: Backprop
-            
+                for (int j = 0; j < net->output_size; j++) {
+                    buffer2[i*net->output_size + j] *= scale;
+                }
+
+                // Next, multiply buffer2 (gradient) by the last layer's activation deriv at z
+            }
         }
     }
 

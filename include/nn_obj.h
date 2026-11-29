@@ -66,6 +66,16 @@ typedef struct {
 } NeuralNetHeader;
 
 
+// Object that holds function pointers for a vector loss function and its gradient.
+typedef struct {
+    // Computes and returns the loss between two given vectors of a given size.
+    float (*loss)(const float*, const float*, unsigned int size);
+
+    // Computes and stores the gradient vector of the loss between the two given vectors.
+    void (*gradient)(const float*, const float*, float*, unsigned int size);
+} LossGradPair;
+
+
 // Free the the elements of the given neural network object. Do not free the object itself.
 void free_neuralnet(NeuralNet *net);
 

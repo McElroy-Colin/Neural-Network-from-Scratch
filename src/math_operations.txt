@@ -1,6 +1,0 @@
-- Matrix-vector multiply (y = Wx)
-- Matrix-matrix multiply (Y = WX)
-- Vector addition (z = Wx + b)
-- Outer product (dW = delta ⊗ x)
-- Transpose (or a transposed-multiply variant)
-- Element-wise (Hadamard) multiply

@@ -12,6 +12,8 @@
 // Compute and return the result of the given activation function on the given value `x`.
 float activation_dispatch(float x, LayerActivation activation);
 
+// Compute and return the given activation function's derivative on the given value `x`.
+float activation_deriv(float x, LayerActivation activation);
 
 /*
 Perform a dense feed-forward computation on the given neural network.
@@ -28,10 +30,6 @@ Parameters:
 */
 Error feed_forward(const NeuralNet *net, float *buffer1, float *buffer2);
 
-
-// Loss function type.
-typedef float (*VecLoss)(const float*, const float*);
-
 /*
 
 */
@@ -40,7 +38,7 @@ Error train(
     const float *X, 
     const float *Y,
     int num_vecs,
-    VecLoss loss,
+    LossGradPair loss,
     float train_test_ratio,
     int batch_size,
     int num_epochs
