@@ -175,6 +175,19 @@ Error train(
     }
     for (int i = 0; i < num_vecs; i++) { dataset_indices[i] = i; }
 
+    // Compute the total number of neurons in the network.
+    int sum = 0;
+    for (uint32_t i = 0; i < net->num_layers; i++) {
+        sum += net->layers[i].output_size;
+    }
+
+    /* 
+    `buffer1` and `buffer2` serve multiple purposes throughout training.
+    Each can hold one batch of the largest layer in the network, i.e. a batch at any layer.
+    This also means they can hold a batch of gradient vectors. Consequently, these buffers
+    are reused for both cases. They are "renamed" for clarity at such points.
+    */
+
     // Allocate a buffer to hold a batch input to each layer.
     float *buffer1 = malloc(batch_size*sizeof(float)*net->max_layer_size);
     if (!buffer1) {
@@ -206,6 +219,10 @@ Error train(
         Note, only `dataset_indices` needs to be freed, not `train_indices` or `test_indices`.
         */
 
+        // "rename" the buffers for clarity during the forward pass.
+            float *activation_vals = buffer1; // `a` vectors
+            float *preactivation_vals = buffer2; // `z` vectors
+
         // Loop through batches.
         for (int b = 0; b < num_batches; b++) { // Note, the final batch is usually smaller than `batch_size`.
             int batch_offset = b*batch_size;
@@ -218,7 +235,7 @@ Error train(
                 the vector index for the i'th training vector in `X` of the current batch. Multiply this index
                 by `input_size` to skip the previous flattened input vectors in `X`.
                 */
-                memcpy(buffer1 + i*net->input_size, X + train_indices[batch_offset + i]*net->input_size, sizeof(float)*net->input_size);
+                memcpy(activation_vals + i*net->input_size, X + train_indices[batch_offset + i]*net->input_size, sizeof(float)*net->input_size);
             }
 
             // Perform the batch forward pass, caching specific values for back propogation.
@@ -226,15 +243,21 @@ Error train(
                 Layer *layer = &(net->layers[l]);
 
                 // TODO: cache values for back prop
+                //  This requires storing all z_i and a_i values.
+                //  So, instead of writing to buffer2, write to a large buffer for z's and a's.
 
                 // Do X*W^T + b, where X is the previous layer's batch output.
-                matrix_mult_transp(buffer1, layer->weights, batch_size, layer->input_size, layer->output_size, buffer2); // X*W^T
-                matvec_add(buffer2, layer->biases, batch_size, layer->output_size); // + b
+                matrix_mult_transp(activation_vals, layer->weights, batch_size, layer->input_size, layer->output_size, preactivation_vals); // X*W^T
+                matvec_add(preactivation_vals, layer->biases, batch_size, layer->output_size); // + b
+
+                // Now, `preactivation_vals` holds a flattened batch of `z` vectors for the current layer `l`.
 
                 // Perform the layer's activation on the full batch.
-                for (int i = 0; i < batch_size*layer->output_size; i++) {
-                    buffer1[i] = activation_dispatch(buffer2[i], layer->activation);
+                for (uint32_t i = 0; i < batch_size*layer->output_size; i++) {
+                    activation_vals[i] = activation_dispatch(preactivation_vals[i], layer->activation);
                 }
+
+                // Now, `activation_vals` holds a flattened batch of `a` vectors for the current layer `l`.
             }
 
             // Now, `buffer1` has the batch forward pass output.
@@ -253,7 +276,8 @@ Error train(
                     buffer2[i*net->output_size + j] *= scale;
                 }
 
-                // Next, multiply buffer2 (gradient) by the last layer's activation deriv at z
+            
+                // Next, multiply buffer2 (gradient) by the last layer's activation deriv at 
             }
         }
     }
