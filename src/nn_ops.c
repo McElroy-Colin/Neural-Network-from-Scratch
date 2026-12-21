@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "error_handling.h"
+#include "logger.h"
 #include "memory_utils.h"
 #include "nn_obj.h"
 #include "nn_ops.h"
@@ -15,7 +16,7 @@
 
 // Value representing the maximum percentage of an epoch that a batch can be during network training.
 //     e.g. if `batch_size > 0.12*vector_count` would accept a batch being a size of up to 12% of the training dataset.
-const float train_batch_ratio = 0.12;
+#define train_batch_ratio 0.12
 
 
 float activation_dispatch(float x, LayerActivation activation) {
@@ -23,9 +24,9 @@ float activation_dispatch(float x, LayerActivation activation) {
         case RELU:
             return x > 0.0f ? x : 0.0f;
         case SIGMOID:
-            return 1.0f / (1.0f + exp(-x));    
+            return 1.0f / (1.0f + exp(-x));
         default:
-            throw_warning(__FILE__, __LINE__, "unrecognized activation value %d, skipping activation\n", activation);
+            LOG_WARNING("unrecognized activation value %d, skipping activation\n", activation);
             return x;
     }
 }
@@ -41,7 +42,7 @@ float activation_deriv(float x, LayerActivation activation) {
             return sig * (1.0f - sig);
         }
         default:
-            throw_warning(__FILE__, __LINE__, "unrecognized activation value %d, skipping derivative\n", activation);
+            LOG_WARNING("unrecognized activation value %d, skipping derivative\n", activation);
             return 1.0f;
     }
 }
@@ -150,7 +151,7 @@ Error train(
 
     // Throw a warning for large batch sizes comapred to the training dataset size.
     if (batch_size > (int)(train_batch_ratio*num_train_vecs)) {
-        throw_warning(__FILE__, __LINE__, "training batch size is large, should be less than %d but given %d", (int)(train_batch_ratio*num_train_vecs), batch_size);
+        LOG_WARNING("training batch size is large, should be less than %d but given %d", (int)(train_batch_ratio*num_train_vecs), batch_size);
     }
 
     /*
@@ -175,11 +176,8 @@ Error train(
     }
     for (int i = 0; i < num_vecs; i++) { dataset_indices[i] = i; }
 
-    // Compute the total number of neurons in the network.
-    int sum = 0;
-    for (uint32_t i = 0; i < net->num_layers; i++) {
-        sum += net->layers[i].output_size;
-    }
+
+    // TODO: use net->num_neurons to make the buffers big enough for cached input.
 
     /* 
     `buffer1` and `buffer2` serve multiple purposes throughout training.

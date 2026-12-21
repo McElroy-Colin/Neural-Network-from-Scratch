@@ -6,11 +6,25 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+#include "logger.h"
 #include "nn_obj.h"
 
 // "NNET" in hex as a magic uint32_t for save files.
 #define MAGIC 0x4E4E4554u
 
+// Neural network IDs are incremented as new networks are created.
+static size_t next_neuralnet_id = 0;
+
+
+uint32_t neuroncount_neuralnet(NeuralNet *net) {
+    uint32_t neuron_count = 0;
+    for (uint32_t i = 0; i < net->num_layers; i++) {
+        // Use output size to exclude the input layer.
+        neuron_count += net->layers[i].output_size;
+    }
+
+    return neuron_count;
+}
 
 // Free the elements of the given layer. Do not free the layer object itself.
 static void _free_layer(Layer *layer) {
@@ -34,11 +48,17 @@ static void _free_idx_layers(Layer *layers, uint32_t idx) {
 
 
 void free_neuralnet(NeuralNet *net) {
+    log_msg(DEBUG, "freeing NN %zu", net->id);
+
     for (uint32_t i = 0; i < net->num_layers - 1; i++) {
         _free_layer(&(net->layers[i]));
+        log_msg(DEBUG, "NN %zu, freed layer %d: %d -> %d",
+                net->id, i, net->layers[i].input_size, net->layers[i].output_size);
     }
 
     free(net->layers);
+
+    log_msg(DEBUG, "freed NN %zu", net->id);
 
     return;
 }
@@ -84,6 +104,11 @@ static Error _init_layer(uint32_t input_size, uint32_t output_size, LayerActivat
 
 
 Error init_neuralnet(const uint32_t *layer_sizes, const LayerActivation *activations, uint32_t num_layers, NeuralNet *net) {
+    // Assign the current network ID and increment its global counter for the next network.
+    net->id = next_neuralnet_id++;
+
+    log_msg(INFO, "Initializing neural network with ID %zu...", net->id);
+    
     if (!layer_sizes) {
         return init_error(INVALID_ARG, __FILE__, __LINE__, "uninitialized layers array");
     } else if (!activations) {
@@ -107,7 +132,13 @@ Error init_neuralnet(const uint32_t *layer_sizes, const LayerActivation *activat
     // Populate the network's layer array and find the maximum layer size.
     uint32_t max_layer = layer_sizes[0];
     for (uint32_t i = 1; i < num_layers; i++) {
+        log_msg(_DEBUG_PEND, "NN %zu, initializing layer %d: %d -> %d",
+                net->id, i - 1, layer_sizes[i - 1], layer_sizes[i]);
+
         Error err = _init_layer(layer_sizes[i - 1], layer_sizes[i], activations[i - 1], &(net->layers[i - 1]));
+        
+        // Resolve logs for layer initialization and handle errors.
+        log_resolve(err.code);
         if (err.code) {
             _free_idx_layers(net->layers, i - 1);
             return err;
@@ -118,6 +149,8 @@ Error init_neuralnet(const uint32_t *layer_sizes, const LayerActivation *activat
         }
     }
     net->max_layer_size = max_layer;
+
+    log_msg(INFO, "Initialized neural network %zu", net->id);
 
     return ERR_OK;
 }
@@ -238,6 +271,9 @@ Error save_neuralnet(const NeuralNet *net, const char *file) {
 
 
 Error load_neuralnet(NeuralNet *net, const char *file) {
+    // Assign the network a live ID and increment the global ID counter.
+    net->id = next_neuralnet_id++;
+
     // Fails if the file does not exist.
     FILE *f = fopen(file, "rb");
     if (!f) {

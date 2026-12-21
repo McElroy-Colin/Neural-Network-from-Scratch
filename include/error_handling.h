@@ -38,19 +38,6 @@ typedef struct {
 
 
 /*
-Print the given warning message from the given file and line number.
-Assemble the warning message using format specifiers and variadic arguments.
-
-Parameters:
-    `file`: Source file name that the warning occurred in.
-    `line`: line number that the warning occurred in.
-    `message`: String error message with optional format specifiers as variadic parameters.
-                   e.g. throw_warning("main.c", 6, "Unknown name %s, bypassing...", "unknown")
-*/
-void throw_warning(const char *file, int line, const char *message, ...);
-
-
-/*
 Create and return an error object.
 This function assumes that `file` and `message` are not NULL, and that `message` is formatted correctly.
 

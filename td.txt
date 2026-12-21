@@ -1,0 +1,6 @@
+TODO:
+    - Work on verbose options for all operations
+        - Apply the logger everywhere
+        - Write logger and error handling documentation
+        - withc github repo to original on new branch fr
+        - training algo...

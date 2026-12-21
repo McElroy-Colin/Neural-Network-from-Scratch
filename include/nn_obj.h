@@ -31,6 +31,9 @@ typedef struct {
 
 // Neural network object.
 typedef struct {
+    // Unique integer identifier for the nerual network.
+    size_t id;
+
     // Networks layers represented with layer objects, has length `num_layers`.
     Layer *layers;
     // Number of layers in the network, excluding the input layer.
@@ -76,6 +79,11 @@ typedef struct {
 } LossGradPair;
 
 
+// Compute the total number of neurons in the network, excluding the input layer.
+// Assume the network has a nonzero number of layers after input.
+uint32_t neuroncount_neuralnet(NeuralNet *net);
+
+
 // Free the the elements of the given neural network object. Do not free the object itself.
 void free_neuralnet(NeuralNet *net);
 
@@ -102,7 +110,7 @@ A saved network bninary can be loaded with `load_neuralnet`.
 Errors if the file cannot be opened, or the network has invalid data, e.g. 0 layers. Otherwise returns `ERR_OK`.
 */
 Error save_neuralnet(const NeuralNet *net, const char *file);
-
+// TODO: handle duplicate file name case
 
 /*
 Allocate and load the given saved network file into the neural network object.
@@ -116,6 +124,5 @@ Returns an error if
 Otherwise returns `ERR_OK`.
 */
 Error load_neuralnet(NeuralNet *net, const char *file);
-
 
 #endif
