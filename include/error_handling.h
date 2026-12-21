@@ -7,7 +7,7 @@
 #define ERROR_MSG_LENGTH 256
 
 
-// Status codes for error handling.
+// ErrorCode codes for error handling.
 typedef enum {
     // No error. Must be set to 0.
     OK = 0,
@@ -26,11 +26,11 @@ typedef enum {
 
     // Reading formatted data from an incorrectly formatted file.
     ERR_FILETYPE = 5
-} Status;
+} ErrorCode;
 
 // Error object containing a status code, message, file, and line information.
 typedef struct {
-    Status code;
+    ErrorCode code;
     char message[ERROR_MSG_LENGTH + 1]; // add a byte for the null terminator
     const char *file;
     int line;
@@ -42,7 +42,7 @@ Create and return an error object.
 This function assumes that `file` and `message` are not NULL, and that `message` is formatted correctly.
 
 Parameters:
-    `code`: Status value representing the category of error.
+    `code`: ErrorCode value representing the category of error.
     `file`: Source file name that the error occurred in.
     `line`: Line number that the error occurred in.
     `message`: String error message with optional format specifiers as variadic parameters.
@@ -52,7 +52,7 @@ Parameters:
 Prints a warning to `stderr` if the composited error message is too long and truncates the message.
 Returns the constructed error object.
 */
-Error init_error(Status code, const char *file, int line, const char *message, ...);
+Error init_error(ErrorCode code, const char *file, int line, const char *message, ...);
 
 
 // Default success error object.

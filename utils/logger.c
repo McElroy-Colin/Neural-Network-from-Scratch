@@ -122,22 +122,32 @@ void log_msg(LogType type, const char *msg, ...) {
     fputs(log_msg_prefix(type), global_log_stream);
 
     // Construct/log the given message.
+
+    // Begin traversal through the `VA_ARGS`.
     va_list msg_args;
     va_start(msg_args, msg);
 
-    if (type == WARNING) { // TODO: comment this...
+    // Warnings and errors are logged with their file and line.
+    // So, `msg` is actually the file and line prefix string, while the true message is a variadic argument.
+    if (type == WARNING) { 
+        // The first two `VA_ARGS` are the file and line. The third onward contain the message and its arguments.
+        // `msg` is the file and line prefix in this case. Extract the file and line first.
         const char *file = va_arg(msg_args, const char*);
         fprintf(global_log_stream, msg, file, va_arg(msg_args, int));
 
+        // Then use the true message and its variadic arguments
         const char *true_msg = va_arg(msg_args, const char*);
         vfprintf(global_log_stream, true_msg, msg_args);
     } else if (type == ERROR) {
+        // The first three `VA_ARGS` are the file, line, and error code. Subsequent arguments are the message.
         const char *file = va_arg(msg_args, const char*);
         int line = va_arg(msg_args, int);
+        // `msg` is the file and line prefix in this case.
         fprintf(global_log_stream, msg, file, line, va_arg(msg_args, int));
 
         const char *true_msg = va_arg(msg_args, const char*);
         vfprintf(global_log_stream, true_msg, msg_args);
+    // Non-warnings/errors just use the message and its variadic arguments.s
     } else {
         vfprintf(global_log_stream, msg, msg_args);
     }

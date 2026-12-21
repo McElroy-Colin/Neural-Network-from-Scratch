@@ -16,7 +16,7 @@ const Error ERR_OK = {
 };
 
 
-Error init_error(Status code, const char *file, int line,  const char *message, ...) {
+Error init_error(ErrorCode code, const char *file, int line,  const char *message, ...) {
     Error err;
 
     err.code = code;
