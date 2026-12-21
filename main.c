@@ -141,7 +141,7 @@ int main(int argc, char** argv) {
         2.4, 43.6, 32.34, 8.454
     };
 
-    const unsigned int num_biases = 7 + 4 + 2;
+    const unsigned int num_neurons = 7 + 4 + 2;
     double biases[] = {
         2.4, 43.6, 32.34, 8.454, 45.352, 3.54, 3.561,
 
@@ -178,7 +178,7 @@ int main(int argc, char** argv) {
         weights,
         num_weights,
         biases,
-        num_biases,
+        num_neurons,
         funcs,
         &neural_net
     );

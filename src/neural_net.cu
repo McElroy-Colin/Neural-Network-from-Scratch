@@ -108,7 +108,7 @@ int nn_load_dvc(
     shell_neural_net->num_layers = hst_neural_net->num_layers;
     shell_neural_net->max_layer_size = hst_neural_net->max_layer_size;
     shell_neural_net->num_weights = hst_neural_net->num_weights;
-    shell_neural_net->num_biases = hst_neural_net->num_biases;
+    shell_neural_net->num_neurons = hst_neural_net->num_neurons;
 
     // Now, allocate GPU memory arrays.
 
@@ -153,14 +153,14 @@ int nn_load_dvc(
         return -1;
     }
 
-    err = cudaMalloc(&shell_neural_net->biases, shell_neural_net->num_biases*sizeof(double));
+    err = cudaMalloc(&shell_neural_net->biases, shell_neural_net->num_neurons*sizeof(double));
     if (err != cudaSuccess) {
         fprintf(stderr, "from nn_load_dvc(), cuda allocation error\n");
         cudafree_ptrs(shell_neural_net->layers, shell_neural_net->weights, shell_neural_net->weight_offsets, NULL);
         return -1;
     }
 
-    err = cudaMemcpy(shell_neural_net->biases, hst_neural_net->biases, shell_neural_net->num_biases*sizeof(double), cudaMemcpyHostToDevice);
+    err = cudaMemcpy(shell_neural_net->biases, hst_neural_net->biases, shell_neural_net->num_neurons*sizeof(double), cudaMemcpyHostToDevice);
     if (err != cudaSuccess) {
         fprintf(stderr, "from nn_load_dvc(), cuda memory copy error4\n");
         cudafree_ptrs(

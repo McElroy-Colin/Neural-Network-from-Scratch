@@ -32,23 +32,23 @@ void batch_mse(const double *ys,
     return;
 }
 
-double *back_propogation(
-    const ActivationFunc *activation_fns,
-    const double *weights,
-    const unsigned int num_layers,
-    const double *zs, // flattened per layer, so the first `batch size` elements are the first layer's output for each example
-    const double *as,
-    const unsigned int batch_size,
-    double *weight_grads_out, // initialized to 0
-    double *bias_grads_out // initialized to 0 (calloc)
+void back_propogation(
+    const NeuralNetwork *neural_net,
+    const double *features,
+    const double *as, // size num_neurons
+    const double *zs, // size num_neurons
+    double *weight_grads_out,
+    double *bias_grads_out
 ) {
-    for (int l = num_layers - 1; l >= 0; l--) {
-        PartialGrad activation_deriv = activation_grad_dispatch(activation_fns[l]);
+    const unsigned int *layers = neural_net->layers;
+    const ActivationFunc *activation_fns = neural_net->activation_fns;
+    const unsigned int *weight_offsets = neural_net->weight_offsets;
+    const unsigned int *bias_offsets = neural_net->bias_offsets;
+    const unsigned int num_features = neural_net->num_features;
+    const unsigned int num_layers = neural_net->num_layers;
+    const unsigned int num_neurons = neural_net->num_neurons;
 
-        for (int i = batch_size; i > 0; i--) {
-            weight_grads_out
-        }
-    }
+    // ...
 }
 
 int train_hst( // TODO: make what error function to use an argument of the function call, use function pointers

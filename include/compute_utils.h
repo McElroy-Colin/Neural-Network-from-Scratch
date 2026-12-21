@@ -44,4 +44,6 @@ Parameters:
 */
 unsigned int* compute_bias_offsets(const unsigned int num_layers, const unsigned int *layers);
 
+// TODO: write matrix vector mult,
+
 #endif

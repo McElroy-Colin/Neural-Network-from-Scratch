@@ -3,14 +3,27 @@
 #include "activations.h"
 
 // x should be const?
-double activation_func_hst(double x, const ActivationFunc func) {
+double activation_func_hst(double z, const ActivationFunc func) {
     switch (func) {
         case TEST:
-            return x;
+            return z;
         case RELU:
-            return (x > 0) ? x : 0;
+            return (z > 0.0) ? z : 0.0;
         default:
             fprintf(stderr, "WARNING: No correct given activation function\n");
             return 0.0;
     }
 }
+
+double activation_grad_hst(double z, const ActivationFunc func) {
+    switch (func) {
+        case TEST:
+            return 1.0;
+        case RELU:
+            return (z > 0) ? 1.0 : 0.0;
+        default:
+            fprintf(stderr, "WARNING: No correct given activation function\n");
+            return 0.0;
+    }
+}
+

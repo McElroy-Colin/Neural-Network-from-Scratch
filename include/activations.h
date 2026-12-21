@@ -8,6 +8,9 @@ typedef enum {
 } ActivationFunc;
 
 // Perform the given activation on the given double and return the result.
-double activation_func_hst(double x, const ActivationFunc func);
+double activation_func_hst(double z, const ActivationFunc func);
+
+// Perform the given activation's gradient operation on the given double and return the result.
+double activation_grad_hst(double z, const ActivationFunc func);
 
 #endif

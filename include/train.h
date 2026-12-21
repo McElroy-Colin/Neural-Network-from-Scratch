@@ -20,16 +20,12 @@ typedef struct {
     // grad fn here...
 } ErrorGrad;
 
-// TODO: Comment and implement
-PartialGrad activation_grad_dispatch(ActivationFunc activation);
-
-double *back_propogation( // goes only to the last layer, then we compute the final gradient in the train function
-    const ActivationFunc *activation_fns,
-    const double *weights,
-    const unsigned int num_layers,
-    const double *zs,
+void back_propogation(
+    const NeuralNetwork *neural_net,
+    const double *features,
+    const unsigned int num_features,
     const double *as,
-    const unsigned int batch_size,
+    const double *zs,
     double *weight_grads_out,
     double *bias_grads_out
 );
@@ -72,3 +68,5 @@ Optimized forward pass:
     - Instead of copying the feature vector to a buffer that is max_layer_size, just pass
       the feature vector in and do one iteration initially that puts the output in the buffer.
 */
+
+// TODO: train_hst declaration

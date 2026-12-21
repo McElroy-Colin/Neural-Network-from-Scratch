@@ -14,7 +14,7 @@ int nn_dimcheck(unsigned int num_features,
     unsigned int *layers,
     unsigned int num_layers,
     unsigned int num_weights,
-    unsigned int num_biases
+    unsigned int num_neurons
 ) {
     if (num_features == 0) {
         fprintf(stderr, "from nn_dimcheck(), num_features must be > 0\n");
@@ -25,8 +25,8 @@ int nn_dimcheck(unsigned int num_features,
     } else if (num_weights == 0) {
         fprintf(stderr, "from nn_dimcheck(), num_weights must be > 0\n");
         return -1;
-    } else if (num_biases == 0) {
-        fprintf(stderr, "from nn_dimcheck(), num_biases must be > 0\n");
+    } else if (num_neurons == 0) {
+        fprintf(stderr, "from nn_dimcheck(), num_neurons must be > 0\n");
         return -1;
     }
 
@@ -41,8 +41,8 @@ int nn_dimcheck(unsigned int num_features,
     if (num_weights != pred_num_weights) {
         fprintf(stderr, "from nn_dimcheck(), num_weights does not match layer/feature dimensions\n");
         return -1;
-    } else if (num_biases != pred_num_biases) {
-        fprintf(stderr, "from nn_dimcheck(), num_biases does not match layer/feature dimensions\n");
+    } else if (num_neurons != pred_num_biases) {
+        fprintf(stderr, "from nn_dimcheck(), num_neurons does not match layer/feature dimensions\n");
         return -1;
     }
 
@@ -56,11 +56,11 @@ int init_neural_net(
     double *weights,
     unsigned int num_weights,
     double *biases,
-    unsigned int num_biases,
+    unsigned int num_neurons,
     ActivationFunc *activation_fns,
     NeuralNetwork *output_nn
 ) {
-    int err = nn_dimcheck(num_features, layers, num_layers, num_weights, num_biases);
+    int err = nn_dimcheck(num_features, layers, num_layers, num_weights, num_neurons);
     if (err == -1) {
         fprintf(stderr, "from init_neural_net(), nn_dimcheck() error\n");
         return -1;
@@ -94,7 +94,7 @@ int init_neural_net(
     output_nn->num_layers = num_layers;
     output_nn->max_layer_size = max_layer_size;
     output_nn->num_weights = num_weights;
-    output_nn->num_biases = num_biases;
+    output_nn->num_neurons = num_neurons;
 
     return 0;
 }

@@ -25,7 +25,7 @@ typedef struct {
     unsigned int *weight_offsets; // TODO: name change everywhere
 
     // An array containing the bias vector offset value for each layer of the network.
-    //     e.g. if `bias_offsets[2]` was `96`, then `biases[96]` would be the first bias of the second hidden layer.
+    //     e.g. if `bias_offsets[2]` was `96`, then `biases[96]` would be the first bias of the first hidden layer.
     unsigned int *bias_offsets;
 
     // An array of function enum values specifying the activation for its respective layer, length 'num_layers'
@@ -45,9 +45,9 @@ typedef struct {
     // Total number of weight values across all layers in the network.
     unsigned int num_weights;
 
-    // Total number of bias values across all layers in the network. Also the total number of non-input neurons.
-    //     i.e. `num_biases = sum(layers)`
-    unsigned int num_biases;
+    // Total number of neurons across all layers in the network. Also the total number of biases.
+    //     i.e. `num_neurons = sum(layers)`
+    unsigned int num_neurons;
 } NeuralNetwork;
 
 // Used in both C and CUDA versions, so define it as C++ code.
@@ -55,14 +55,14 @@ typedef struct {
 extern "C" {
 #endif
 
-// Check that `num_weights` and `num_biases` are consistent with the given `num_features` and layer dimensionality.
+// Check that `num_weights` and `num_neurons` are consistent with the given `num_features` and layer dimensionality.
 // Ths function assumes that `layers` is length `num_layers`.
 // Returns -1 if dimensionality is incorrect, otherwise 0.
 int nn_dimcheck(unsigned int num_features,
     unsigned int *layers,
     unsigned int num_layers,
     unsigned int num_weights,
-    unsigned int num_biases
+    unsigned int num_neurons
 );
 
 /*
@@ -78,7 +78,7 @@ int init_neural_net(
     double *weights,
     unsigned int num_weights,
     double *biases,
-    unsigned int num_biases,
+    unsigned int num_neurons,
     ActivationFunc *activation_fns,
     NeuralNetwork *output_nn
 );
