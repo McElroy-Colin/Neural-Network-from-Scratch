@@ -21,23 +21,25 @@ int main() {
     };
     set_logger(log_toggles, stdout);
 
+
     #define layercount 5
 
     uint32_t layers[layercount] = {
-        4, 6, 3, 2, 53215632875628756285
+        4, 6, 3, 2, 1
     };
 
     LayerActivation acts[layercount] = {
-        RELU, RELU, RELU, RELU, RELU
+        RELU, NONE, SIGMOID, RELU, RELU
     };
 
-    LOG_WARNING("test warning msg %d", 45);
-
     NeuralNet net;
-    Error err = init_neuralnet(layers, acts, layercount, &net);
+    Error err = init_random_neuralnet(layers, acts, layercount, 1.0, 100.0, &net);
     if (err.code) {
         throw_error(&err);
     }
+
+    err = disp_neuralnet(&net, stdout, '#');
+
     free_neuralnet(&net);
 
     return 0;

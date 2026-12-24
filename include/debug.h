@@ -10,22 +10,6 @@
 #include "nn_obj.h"
 
 
-/* 
-Fill an array of length `length` containing random floats between `min` and `max` inclusive.
-Note, this function uses `rand()`, so it will always generate the same values if ran multiple times.
-Set a seed with `srand((unsigned int)time(NULL));` to ensure unique values on each program execution.
-
-Parameters:
-    `length`: Size of the array to fill, i.e. number of floats to generate.
-    `min`: Minimum value for floats, can be negative.
-    `max`: Maximum value for floats, can be negative.
-    `arr`: Preallocated output array to fill, must have length `length`. (output)
-
-Returns an error for an invalid range or on unitialized output parameter. Otherwise returns `ERR_OK`.
-*/
-Error load_random_floats(size_t length, float min, float max, float* arr);
-
-
 /*
 Allocate and load a random neural network.
 The network is random, meaning its weights and biases are randomly generated in the range `[min, max]`.

@@ -107,7 +107,7 @@ Error init_neuralnet(const uint32_t *layer_sizes, const LayerActivation *activat
     // Assign the current network ID and increment its global counter for the next network.
     net->id = next_neuralnet_id++;
 
-    log_msg(INFO, "Initializing neural network with ID %zu...", net->id);
+    log_msg(INFO, "Initializing neural network with ID %zu", net->id);
     
     if (!layer_sizes) {
         return init_error(INVALID_ARG, __FILE__, __LINE__, "uninitialized layers array");
@@ -132,13 +132,13 @@ Error init_neuralnet(const uint32_t *layer_sizes, const LayerActivation *activat
     // Populate the network's layer array and find the maximum layer size.
     uint32_t max_layer = layer_sizes[0];
     for (uint32_t i = 1; i < num_layers; i++) {
-        log_msg(_DEBUG_PEND, "NN %zu, initializing layer %d: %d -> %d",
+        pend_log(DEBUG, "NN %zu, initializing layer %d: %d -> %d",
                 net->id, i - 1, layer_sizes[i - 1], layer_sizes[i]);
 
         Error err = _init_layer(layer_sizes[i - 1], layer_sizes[i], activations[i - 1], &(net->layers[i - 1]));
         
         // Resolve logs for layer initialization and handle errors.
-        log_resolve(err.code);
+        resolve_pend(err.code);
         if (err.code) {
             _free_idx_layers(net->layers, i - 1);
             return err;
@@ -163,27 +163,47 @@ The solution would be to replace fwrite and fread with custom writing and readin
 */
 
 Error save_neuralnet(const NeuralNet *net, const char *file) {
+    log_msg(INFO, "Saving neural network %zu to file %s", net->id, file);
+
     if (net->num_layers == 0) {
         return init_error(INVALID_DATA, __FILE__, __LINE__, "invalid layer count trying to save to %s, network must have at least one non-input layer", file);
     } else if (net->max_layer_size == 0) {
         return init_error(INVALID_DATA, __FILE__, __LINE__, "invalid layer sizes trying to save to %s, network must have at least one neuron per layer", file);
     }
     
+
+    pend_log(DEBUG, "Generating temporary file path");
+
     // Create a temporary file path in the given directory.
     char tmp_file[PATH_MAX];
     int n = snprintf(tmp_file, sizeof(tmp_file), "%s.tmpXXXXXX", file); // 6 X's for mkstemp to make it unique.
-    if ((n < 0) || ((size_t)n >= sizeof(tmp_file))) {
+
+    int failed = (n < 0) || ((size_t)n >= sizeof(tmp_file));
+    resolve_pend(failed);
+    if (failed) {
         return init_error(ERR_STDFUN, __FILE__, __LINE__, "file path too long to save to %s", file);
     }
 
+
+    pend_log(DEBUG, "Creating temporary file for %s", tmp_file);
+
     // Create and open temporary file with a unique name.
     int file_desc = mkstemp(tmp_file);
-    if (file_desc < 0) {
+
+    failed = file_desc < 0;
+    resolve_pend(failed);
+    if (failed) {
         return init_error(ERR_STDFUN, __FILE__, __LINE__, "mkstemp failed to creat temp file at %s while saving to %s", file);
     }
 
+
+    pend_log(DEBUG, "Opening filestream to temp file %s", tmp_file);
+
     // Open the temporary file using its descriptor.
     FILE *f = fdopen(file_desc, "wb");
+
+    failed = !f;
+    resolve_pend(failed);
     if (!f) {
         close(file_desc);
         unlink(tmp_file);
@@ -195,13 +215,21 @@ Error save_neuralnet(const NeuralNet *net, const char *file) {
     // Return value, will be updated on actual error.
     Error err = ERR_OK;
 
+
+    pend_log(DEBUG, "Writing network %zu header info", net->id);
+
     // Generate and write the network's header information to the file.
     NeuralNetHeader net_header = { MAGIC, net->num_layers, net->max_layer_size };
     size_t written = fwrite(&net_header, sizeof(net_header), 1, f);
-    if (written != 1) {
+    failed = written != 1;
+    resolve_pend(failed);
+    if (failed) {
         err = init_error(ERR_STDFUN, __FILE__, __LINE__, "fwrite error writing network header to %s", file);
         goto fail;
     }
+
+
+    log_msg(DEBUG, "Writing NN %zu layers to temp file %s...", net->id, tmp_file);
 
     // Write each layer to the file stream.
     for (uint32_t l = 0; l < net->num_layers; l++) {
@@ -215,10 +243,15 @@ Error save_neuralnet(const NeuralNet *net, const char *file) {
             goto fail;
         }
 
+
+        pend_log(DEBUG, "NN %zu, layer %d: writing header", net->id, l);
+
         // Generate and write the header for each layer before its weight and bias values.
         LayerHeader layer_header = { layer->input_size, layer->output_size, layer->activation };
         written = fwrite(&layer_header, sizeof(layer_header), 1, f);
-        if (written != 1) {
+        failed = written != 1;
+        resolve_pend(failed);
+        if (failed) {
             err = init_error(ERR_STDFUN, __FILE__, __LINE__, "fwrite error writing layer header %d to %s", l + 1, file);
             goto fail;
         }
@@ -226,14 +259,22 @@ Error save_neuralnet(const NeuralNet *net, const char *file) {
         // Compute current layer's weight count.
         uint32_t layer_numweights = layer->output_size*layer->input_size;
 
+
+        pend_log(DEBUG, "NN %zu, layer %d: writing %d weights", net->id, l, layer_numweights);
+
         // Write the layer's weights and biases.
         written = fwrite(layer->weights, sizeof(float), layer_numweights, f);
-        if (written != layer_numweights) {
+        failed = written != layer_numweights;
+        resolve_pend(failed);
+        if (failed) {
             err = init_error(ERR_STDFUN, __FILE__, __LINE__, "fwrite error writing weights for layer %d to %s, wrote %zu out of %d", l + 1, file, written, layer_numweights);
             goto fail;
         }
+        pend_log(DEBUG, "NN %zu, layer %d: writing %d biases", net->id, l, layer->output_size);
         written = fwrite(layer->biases, sizeof(float), layer->output_size, f);
-        if (written != layer->output_size) {
+        failed = written != layer->output_size;
+        resolve_pend(failed);
+        if (failed) {
             err = init_error(ERR_STDFUN, __FILE__, __LINE__, "fwrite error writing biases for layer %d to %s, wrote %zu out of %d", l + 1, file, written, layer->output_size);
             goto fail;
         }
@@ -254,11 +295,18 @@ Error save_neuralnet(const NeuralNet *net, const char *file) {
         return init_error(ERR_STDFUN, __FILE__, __LINE__, "fclose error finalizing write to %s", file);
     }
 
+
+    pend_log(DEBUG, "Renaming temp file %s to match %s", tmp_file, file);
+
     // Safely rename the save file to match the given file path.
-    if (rename(tmp_file, file) != 0) {
+    failed = rename(tmp_file, file) != 0;
+    resolve_pend(failed);
+    if (failed) {
         unlink(tmp_file);
         return init_error(ERR_STDFUN, __FILE__, __LINE__, "rename error moving temp file into place for %s", file);
     }
+
+    log_msg(INFO, "Successfully saved neural network %zu to file %s", net->id, file);
 
     return err;
 
@@ -274,16 +322,27 @@ Error load_neuralnet(NeuralNet *net, const char *file) {
     // Assign the network a live ID and increment the global ID counter.
     net->id = next_neuralnet_id++;
 
+    log_msg(INFO, "Loading neural network with ID %zu", net->id);
+
+
+    pend_log(DEBUG, "Opening file %s...", file);
+
     // Fails if the file does not exist.
     FILE *f = fopen(file, "rb");
-    if (!f) {
+    int failed = !f;
+    resolve_pend(failed);
+    if (failed) {
         return init_error(ERR_STDFUN, __FILE__, __LINE__, "fopen error opening network %s", file);
     }
 
+
+    pend_log(DEBUG, "NN %zu, reading header from %s", net->id, file);
+
     // Read the networks header information.
     NeuralNetHeader net_header;
-    size_t got = fread(&net_header, sizeof(net_header), 1, f);
-    if (got != 1) {
+    failed = (int)fread(&net_header, sizeof(net_header), 1, f) != 1;
+    resolve_pend(failed);
+    if (failed) {
         fclose(f);
         return init_error(ERR_STDFUN, __FILE__, __LINE__, "fread error reading network header from %s", file);
     }
@@ -300,6 +359,9 @@ Error load_neuralnet(NeuralNet *net, const char *file) {
         return init_error(INVALID_DATA, __FILE__, __LINE__, "invalid layer sizes on the network %s, saved network must have at least one neuron per layer", file);
     }
 
+    log_msg(DEBUG, "NN %zu, validated neural network file %s", net->id, file);
+
+
     // Load the header elements into the network object.
     net->num_layers = net_header.num_layers;
     net->max_layer_size = net_header.max_layer_size;
@@ -313,10 +375,13 @@ Error load_neuralnet(NeuralNet *net, const char *file) {
 
     // Load each layer.
     for (int l = 0; l < net_header.num_layers; l++) {
+        pend_log(DEBUG, "NN %zu, reading layer %d", net->id, l);
+
         // Read the current layer header.
         LayerHeader layer_header;
-        got = fread(&layer_header, sizeof(layer_header), 1, f);
-        if (got != 1) {
+        int failed = (int)fread(&layer_header, sizeof(layer_header), 1, f) != 1;
+        resolve_pend(failed);
+        if (failed) {
             fclose(f);
             _free_idx_layers(net->layers, l);
             return init_error(ERR_STDFUN, __FILE__, __LINE__, "fread error reading layer header %d from %s", l + 1, file);
@@ -328,37 +393,60 @@ Error load_neuralnet(NeuralNet *net, const char *file) {
         layer->output_size = layer_header.output_size;
         layer->activation = layer_header.activation;
 
+
+        uint32_t layer_numweights = layer_header.output_size*layer_header.input_size;
+
+        pend_log(DEBUG, "NN %zu, layer %d: allocating %d weights", net->id, l, layer_numweights);
+
         // Allocate the weights and biases.
-        layer->weights = malloc(sizeof(float)*layer_header.output_size*layer_header.input_size);
-        if (!layer->weights) {
+        layer->weights = malloc(sizeof(float)*layer_numweights);
+        failed = !layer->weights;
+        resolve_pend(failed);
+        if (failed) {
             fclose(f);
             _free_idx_layers(net->layers, l);
             return init_error(ERR_ALLOC, __FILE__, __LINE__, "failed to allocate weight matrix of dimensions %dx%d", layer_header.output_size, layer_header.input_size);
         }
+
+
+        pend_log(DEBUG, "NN %zu, layer %d: allocating %d biases", net->id, l, layer_header.output_size);
+
         layer->biases = malloc(sizeof(float)*layer_header.output_size);
-        if (!layer->biases) {
+        failed = !layer->biases;
+        resolve_pend(failed);
+        if (failed) {
             fclose(f);
             free(layer->weights);
             _free_idx_layers(net->layers, l);
             return init_error(ERR_ALLOC, __FILE__, __LINE__, "failed to allocate %d biases", layer_header.output_size);
         }
 
-        uint32_t layer_numweights = layer_header.output_size*layer_header.input_size;
+
+        pend_log(DEBUG, "NN %zu, layer %d: loading %d weights", net->id, l, layer_numweights);
 
         // Read in the weight matrix and bias vector.
-        got = fread(layer->weights, sizeof(float), layer_numweights, f);
-        if (got != layer_numweights) {
+        size_t got = (int)fread(layer->weights, sizeof(float), layer_numweights, f);
+        failed = (int)got != layer_numweights;
+        resolve_pend(failed);
+        if (failed) {
             fclose(f);
             _free_idx_layers(net->layers, l + 1);
             return init_error(ERR_STDFUN, __FILE__, __LINE__, "fread error reading weights for layer %d from %s, got %zu out of %d", l + 1, file, got, layer_numweights);
         }
 
-        got = fread(layer->biases, sizeof(float), layer_header.output_size, f);
-        if (got != layer_header.output_size) {
+
+        pend_log(DEBUG, "NN %zu, layer %d: loading %d biases", net->id, l, layer_header.output_size);
+
+        got = (int)fread(layer->biases, sizeof(float), layer_header.output_size, f);
+        failed = (int)got  != layer_header.output_size;
+        resolve_pend(failed);
+        if (failed) {
             fclose(f);
             _free_idx_layers(net->layers, l + 1);
             return init_error(ERR_STDFUN, __FILE__, __LINE__, "fread error reading biases for layer %d from %s, got %zu out of %d", l + 1, file, got, layer_header.output_size);
         }
+
+        log_msg(DEBUG, "NN %zu, loaded layer data", net->id);
     }
 
     // Locally retrieve the input and output dimensions.
@@ -366,5 +454,8 @@ Error load_neuralnet(NeuralNet *net, const char *file) {
     net->output_size = net->layers[net->num_layers - 1].output_size;
 
     fclose(f);
+
+    log_msg(INFO, "Successfully loaded neural network %zu from file %s", net->id, file);
+
     return ERR_OK;
 }

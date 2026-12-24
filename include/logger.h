@@ -13,8 +13,7 @@
 
 // Types of logs
 typedef enum { 
-    DEBUG         = 5,   // debug information
-    _DEBUG_PEND   = 4,   // special debug info that must be updated after the operation
+    DEBUG         = 4,   // debug information
     INFO          = 3,   // execution information
     WARNING       = 2,   // warning messages that do not stop execution
     ERROR         = 1,   // only error output
@@ -58,7 +57,13 @@ For `WARNING` and `ERROR` the log should include the source file and line number
 void log_msg(LogType type, const char *msg, ...);
 
 
+/*
+
+*/
+void pend_log(LogType type, const char *msg, ...);
+
+
 // Append a resolution message to pending debug logs based on boolean `failed`.
-void log_resolve(int failed);
+void resolve_pend(int failed);
 
 #endif

@@ -5,10 +5,24 @@
 #include <stdio.h>
 
 #include "debug.h"
+#include "logger.h"
 #include "nn_obj.h"
 
 
-Error load_random_floats(size_t length, float min, float max, float* arr) {
+/* 
+Fill an array of length `length` containing random floats between `min` and `max` inclusive.
+Note, this function uses `rand()`, so it will always generate the same values if ran multiple times.
+Set a seed with `srand((unsigned int)time(NULL));` to ensure unique values on each program execution.
+
+Parameters:
+    `length`: Size of the array to fill, i.e. number of floats to generate.
+    `min`: Minimum value for floats, can be negative.
+    `max`: Maximum value for floats, can be negative.
+    `arr`: Preallocated output array to fill, must have length `length`. (output)
+
+Returns an error for an invalid range or on unitialized output parameter. Otherwise returns `ERR_OK`.
+*/
+static Error _load_random_floats(size_t length, float min, float max, float* arr) {
     if (min >= max) {
         return init_error(INVALID_ARG, __FILE__, __LINE__, "min must be less than max, got [%f, %f]", min, max);
     } else if (!arr) {
@@ -32,6 +46,9 @@ Error init_random_neuralnet(
     float min, float max,
     NeuralNet *net
 ) {
+
+    log_msg(INFO, "Initializing random neural network");
+
     // Initialize an empty neural network.
     Error err = init_neuralnet(layer_sizes, activations, num_layers, net);
     if (err.code) {
@@ -41,60 +58,83 @@ Error init_random_neuralnet(
     // Randomly initialize weights and biases of each layer.
     for (int l = 0; l < net->num_layers; l++) {
         Layer *layer = &(net->layers[l]);
+        uint32_t layer_numweights = layer->output_size*layer->input_size;
 
-        err = load_random_floats(layer->output_size*layer->input_size, min, max, layer->weights);
+
+        pend_log(DEBUG, "NN %zu, layer %d: generating %d random weights", net->id, l, layer_numweights);
+
+        err = _load_random_floats(layer_numweights, min, max, layer->weights);
+        resolve_pend(err.code);
         if (err.code) {
             free_neuralnet(net);
             return err;
         }
-        err = load_random_floats(layer->output_size, min, max, layer->biases);
+
+
+        pend_log(DEBUG, "NN %zu, layer %d: generating %d random biases", net->id, l, layer->output_size);
+
+        err = _load_random_floats(layer->output_size, min, max, layer->biases);
+        resolve_pend(err.code);
         if (err.code) {
             free_neuralnet(net);
             return err;
         }
     }
+
+    log_msg(INFO, "Initialized random neural network %zu", net->id);
 
     return ERR_OK;
 }
 
 
-// Return a string representation of the given activation function, store the string's length in `len`.
-// Note, `len` is optional, and can be passed as `NULL`.
-static const char *_disp_activation(LayerActivation activation, int *len) {
-    // Make `len` optional by replacing it with a local integer.
-    int empty_int;
-    if (!len) {
-        len = &empty_int;
-    }
-    
+// Return a string representation of the given activation function
+static const char *_activation_str(LayerActivation activation) {
     switch (activation) {
+        case NONE:
+            return "";
         case RELU:
-            *len = 4;
             return "RELU";
         case SIGMOID:
-            *len = 7;
             return "SIGMOID";
         default:
-            *len = 7;
             return "UNKNOWN";
     }
 }
 
 
+// Return the length (excluding null-terminator) of the string repesentation of the given activation function.
+static int _activation_strlen(LayerActivation activation) {
+    switch (activation) {
+        case NONE:
+            return 0;
+        case RELU:
+            return 4;
+        case SIGMOID:
+            return 7;
+        default:
+            return 7;
+    }
+}
+
+
+//
+#define NEURON_SPACING_SIZE 8
+#define NEURON_SPACING "        "
+
 // Print the spacing of neurons for displaying a neural net to the given file stream using the current layer's activation string length.
 // Return an error on a print fail or invalid arguments. Otherwise return `ERR_OK`.
-static Error _print_neuron_spacing(int activation_strlen, FILE *f) {
+static Error _print_neuron_spacing(int activation_strlen, char *disp_str, int max_size) { // TODO: will have to print to the string...
     if (activation_strlen < 0) {
         return init_error(INVALID_ARG, __FILE__, __LINE__, "negative activation string length when printing neuron spacing");
-    } else if (!f) {
-        return init_error(INVALID_ARG, __FILE__, __LINE__, "uninitialized file pointer when printing neuron spacing");
+    } else if (!disp_str) {
+        return init_error(INVALID_ARG, __FILE__, __LINE__, "uninitialized string when printing neuron spacing");
     }
     
-    if (fprintf(f, "        ") < 0) {
+    if (snprintf(disp_str, max_size, NEURON_SPACING) < 0) {
         goto print_error;
     }
     for (int i = 0; i < activation_strlen; i++) {
-        if (fprintf(f, " ") < 0) {
+        if (snprintf(disp_str + NEURON_SPACING_SIZE + i, max_size - i, " ") < 0) {
             goto print_error;
         }
     }
@@ -102,22 +142,60 @@ static Error _print_neuron_spacing(int activation_strlen, FILE *f) {
     return ERR_OK;
 
     print_error:
-        return init_error(ERR_STDFUN, __FILE__, __LINE__, "fprintf failure printing neuron spacing, check file stream");
+        return init_error(ERR_STDFUN, __FILE__, __LINE__, "snprintf failure printing neuron spacing");
 }
 
 
+//
+#define LAYER_DELIMITER_SIZE 9
+#define LAYER_ACT_DELIMITER "%c  --%s->  "
+
+// TODO: Make this all print to an allocated string first, then print all at once...
 Error disp_neuralnet(NeuralNet *net, FILE *fstream, char neuron_shape) {
+    log_msg(INFO, "Displaying neural network %zu with neuron char %c", net->id, neuron_shape);
+
     if (!net) {
         return init_error(INVALID_ARG, __FILE__, __LINE__, "uninitialized neural network pointer to display");
     } else if (!fstream) {
         return init_error(INVALID_ARG, __FILE__, __LINE__, "uninitialized file stream to display network to");
     }
 
+    log_msg(DEBUG, "NN %zu, computing display buffer size", net->id);
+
+    // Compute the width and total length of the network's display string.
+    int disp_str_width = 0;
+    for (uint32_t l = 0; l < net->num_layers; l++) {
+        // `+ 9` to include "  --->  " and the neurons themselves.
+        disp_str_width += _activation_strlen(net->layers[l].activation) + LAYER_DELIMITER_SIZE;
+    }
+
+    // Include 3 lines above and below the display, hence `+ 6`
+    int disp_str_size = disp_str_width*((int)net->max_layer_size + 6);
+
+
+    pend_log(DEBUG, "NN %zu, allocating dispay string of length %d", net->id, disp_str_size);
+
+    // Allocate a display string buffer
+    char *disp_str = malloc(sizeof(char)*disp_str_size);
+    int failed = !disp_str;
+    resolve_pend(failed);
+    if (failed) {
+        return init_error(ERR_ALLOC, __FILE__, __LINE__, "error allocating string of length %d", disp_str_size);
+    }
+
+
+    pend_log(DEBUG, "NN %zu, allocating %d display offsets", net->id, net->num_layers + 1);
+
     // Allocate an array of offsets for each layer, which is the number of empty rows to print before the layer's neurons.
     uint32_t *layer_offsets = malloc(sizeof(uint32_t)*(net->num_layers + 1));
-    if (!layer_offsets) {
+    failed = !layer_offsets;
+    resolve_pend(failed);
+    if (failed) {
         return init_error(ERR_ALLOC, __FILE__, __LINE__, "error allocating %d layer offsets", net->num_layers + 1);
     }
+
+
+    log_msg(DEBUG, "NN %zu, computing %d display offsets", net->id, net->num_layers + 1);
 
     // Compute the vertical offsets of each layer.
     layer_offsets[0] = (uint32_t)ceil((double)(net->max_layer_size - net->input_size) / 2.0);
@@ -131,38 +209,51 @@ Error disp_neuralnet(NeuralNet *net, FILE *fstream, char neuron_shape) {
     if (fprintf(fstream, "\n") < 0) {
         goto print_error;
     }
+
+    char *disp_str_original = disp_str;
+
     // Traverse vertically in the outer loop.
     for (uint32_t n = 0; n < net->max_layer_size; n++) {
         uint32_t curr_layer_size = net->input_size;
 
+        //
+        int curr_horiz_offset = 0;
+
         // Traverse horizontally, spacing out each layer's neurons and labeling activations.
         for (uint32_t l = 0; l < net->num_layers; l++) {
             // Get the current layer's output activation display string.
-            int activation_strlen;
-            const char *activation_str = _disp_activation(net->layers[l].activation, &activation_strlen);
+            const char *activation_str = _activation_str(net->layers[l].activation);
+            int activation_strlen = _activation_strlen(net->layers[l].activation);
 
             // Print a neuron when necessary for the current layer, display the activation on the vertical centerline.
             if ((n >= layer_offsets[l]) && (n < (layer_offsets[l] + curr_layer_size))) {
                 if (n == middle_offset) {
-                    if (fprintf(fstream, "%c  --%s->  ", neuron_shape, activation_str) < 0) {
+                    if (snprintf(
+                            disp_str + curr_horiz_offset, 
+                            disp_str_size - curr_horiz_offset, 
+                            LAYER_ACT_DELIMITER, 
+                            neuron_shape, 
+                            activation_str) < 0) {
+
                         goto print_error;
                     }
                 } else {
-                    if (fprintf(fstream, "%c", neuron_shape) < 0) {
+                    if (snprintf(disp_str + curr_horiz_offset, disp_str_size - curr_horiz_offset, "%c", neuron_shape) < 0) {
                         goto print_error;
                     }
 
-                    Error err = _print_neuron_spacing(activation_strlen, fstream);
+                    // pm 1 for the char printed above... TODO
+                    Error err = _print_neuron_spacing(activation_strlen, disp_str + curr_horiz_offset + 1, disp_str_size - curr_horiz_offset - 1);
                     if (err.code) {
                         return err;
                     }
                 }
             } else {
-                if (fprintf(fstream, " ") < 0) {
+                if (snprintf(disp_str + curr_horiz_offset, disp_str_size - curr_horiz_offset, " ") < 0) {
                     goto print_error;
                 }
 
-                Error err = _print_neuron_spacing(activation_strlen, fstream);
+                Error err = _print_neuron_spacing(activation_strlen, disp_str + curr_horiz_offset, disp_str_size - curr_horiz_offset);
                 if (err.code) {
                     return err;
                 }
@@ -170,16 +261,22 @@ Error disp_neuralnet(NeuralNet *net, FILE *fstream, char neuron_shape) {
 
             // Retrieve the next layer size for the next iteration.
             curr_layer_size = net->layers[l].output_size;
+            //
+            curr_horiz_offset += LAYER_DELIMITER_SIZE + activation_strlen;
         }
 
-        if (fprintf(fstream, "\n") < 0) {
+        if (fprintf(fstream, "\n") < 0) { // TODO
             goto print_error;
         }
+
+        disp_str += disp_str_width;
     }
 
-    if (fprintf(fstream, "\n") < 0) {
+    if (snprintf(disp_str, , "\n") < 0) {
         goto print_error;
     }
+
+    #undef layer_activation_delimeter_size
 
     free(layer_offsets);
     return ERR_OK;
@@ -241,8 +338,8 @@ Error nerualnet_isequal(const NeuralNet *net1, const NeuralNet *net2, int *out, 
         } else if (net1_layer->activation != net2_layer->activation) {
             if (verbose && 
                 (fprintf(f, "%snet1 layer %d activation: %s%snet2 layer %d activation: %s\n", 
-                    notequal_str, l + 1, _disp_activation(net1_layer->activation, NULL), 
-                    net_delimeter_str, l + 1, _disp_activation(net2_layer->activation, NULL)) < 0)) {
+                    notequal_str, l + 1, _activation_str(net1_layer->activation), 
+                    net_delimeter_str, l + 1, _activation_str(net2_layer->activation)) < 0)) {
                 goto print_error;
             }
             return ERR_OK;

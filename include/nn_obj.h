@@ -10,8 +10,9 @@
 
 // Activation function enum
 typedef enum {
-    RELU = 0,
-    SIGMOID = 1
+    NONE = 0,
+    RELU = 1,
+    SIGMOID = 2
 } LayerActivation;
 
 // Struct abstraction of a neural network layer.

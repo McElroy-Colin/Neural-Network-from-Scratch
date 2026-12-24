@@ -17,6 +17,8 @@ static LogToggles global_log_toggles = {
 
 // Global log file stream to print to.
 static FILE *global_log_stream = NULL;
+// Global boolean representing if a log is currently pending.
+static int global_log_pending = 0;
 
 
 void set_logger(LogToggles toggles, FILE *fstream) {
@@ -40,7 +42,6 @@ void toggle_logtype(LogType type, int toggle) {
 
     switch (type) {
         case DEBUG:
-        case _DEBUG_PEND:
             global_log_toggles.debug = toggle;
             return;
         case INFO:
@@ -54,7 +55,7 @@ void toggle_logtype(LogType type, int toggle) {
             return;
         case LOGGER:
             if (!toggle) {
-                log_msg(LOGGER, "Self logs cannot be toggled off");
+                log_msg(LOGGER, "Self logs cannot be _toggled off");
             }
             return;
         default:
@@ -71,10 +72,9 @@ void set_log_stream(FILE *fstream) {
 
 
 // Return a prefix string based on the given log type.
-static const char* log_msg_prefix(LogType type) {
+static const char* _log_msg_prefix(LogType type) {
     switch (type) {
         case DEBUG:
-        case _DEBUG_PEND:
             return "<DEBUG>   ";
         case INFO:
             return "<INFO>    ";
@@ -92,10 +92,9 @@ static const char* log_msg_prefix(LogType type) {
 
 
 // Return the value of the global log toggle for the given log type.
-static int toggled(LogType type) {
+static int _toggled(LogType type) {
     switch (type) {
         case DEBUG:
-        case _DEBUG_PEND:
             return global_log_toggles.debug;
         case INFO:
             return global_log_toggles.info;
@@ -111,15 +110,31 @@ static int toggled(LogType type) {
     }
 }
 
-
-void log_msg(LogType type, const char *msg, ...) {
+// 
+static int _prepend_log(LogType type, const char *msg) {
+    if (!msg) {
+        LOG_WARNING(LOGGER, "Log failed due to uninitialized message");
+        return 1;
+    }
+    
     // Only log messages to a logger that is initialized for the given type.
-    if ((!global_log_stream) || (!toggled(type))) {
-        return;
+    if ((!global_log_stream) || (!_toggled(type))) {
+        return 1;
     }
 
     // Print the log message prefix.
-    fputs(log_msg_prefix(type), global_log_stream);
+    fputs(_log_msg_prefix(type), global_log_stream);
+
+    return 0;
+}
+
+
+void log_msg(LogType type, const char *msg, ...) {
+    // Check arguments and print log prefix.
+    int args_invalid = _prepend_log(type, msg);
+    if (args_invalid) {
+        return;
+    }
 
     // Construct/log the given message.
 
@@ -138,6 +153,7 @@ void log_msg(LogType type, const char *msg, ...) {
         // Then use the true message and its variadic arguments
         const char *true_msg = va_arg(msg_args, const char*);
         vfprintf(global_log_stream, true_msg, msg_args);
+
     } else if (type == ERROR) {
         // The first three `VA_ARGS` are the file, line, and error code. Subsequent arguments are the message.
         const char *file = va_arg(msg_args, const char*);
@@ -147,28 +163,45 @@ void log_msg(LogType type, const char *msg, ...) {
 
         const char *true_msg = va_arg(msg_args, const char*);
         vfprintf(global_log_stream, true_msg, msg_args);
-    // Non-warnings/errors just use the message and its variadic arguments.s
+
+    // Non-warnings/errors just use the message and its variadic arguments.
     } else {
         vfprintf(global_log_stream, msg, msg_args);
     }
 
     va_end(msg_args);
 
-    // Debug logs pend until they are resolved after the operation is complete.
-    if (type == _DEBUG_PEND) {
-        fputs("... ", global_log_stream);
-    } else {
-        fputs("\n", global_log_stream);
-    }
+    fputs("\n", global_log_stream);
     
     return;
 }
 
 
+void pend_log(LogType type, const char *msg, ...) {
+    // Check arguments and print log prefix.
+    int args_invalid = _prepend_log(type, msg);
+    if (args_invalid) {
+        return;
+    }
+
+    // Construct and print the message.
+    va_list msg_args;
+    va_start(msg_args, msg);
+    vfprintf(global_log_stream, msg, msg_args);
+    va_end(msg_args);
+
+    // Pending logs end like this...
+    fputs("... ", global_log_stream);
+    global_log_pending = 1;
+
+    return;
+}
+
+
+
 // Resolve a pending debug log.
-void log_resolve(int failed) {
-    // Only debug logs are pending.
-    if (!global_log_toggles.debug) {
+void resolve_pend(int failed) {
+    if (!global_log_pending) {
         return;
     }
 
@@ -177,4 +210,8 @@ void log_resolve(int failed) {
     } else {
         fputs("ok\n", global_log_stream);
     }
+
+    // Log is not pending any longer.
+    global_log_pending = 0;
+    return;
 }
