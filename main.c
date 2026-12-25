@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
+#include <time.h>   
 
 #include "debug.h"
 #include "error_handling.h"
@@ -37,8 +37,6 @@ int main() {
     if (err.code) {
         throw_error(&err);
     }
-
-    err = disp_neuralnet(&net, stdout, '#');
 
     free_neuralnet(&net);
 

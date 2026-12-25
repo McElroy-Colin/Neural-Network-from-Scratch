@@ -272,7 +272,7 @@ Error disp_neuralnet(NeuralNet *net, FILE *fstream, char neuron_shape) {
         disp_str += disp_str_width;
     }
 
-    if (snprintf(disp_str, , "\n") < 0) {
+    if (snprintf(disp_str, 12, "\n") < 0) { // temp
         goto print_error;
     }
 
